@@ -91,7 +91,7 @@ const card = h => `<div class="card" data-id="${h.id}" onclick="go('hotel/${h.id
   ${heart(h.id)}${stays().includes(h.id) ? '<span class="stayed">泊まった</span>' : ''}</div>`;
 // ===== 予約サイト（アフィリエイト） =====
 const PARTNERS = window.PARTNERS || [];
-const outUrl = (l, h) => { const q = encodeURIComponent(`${h.name} ${h.city}`); let u = l.url.replace('{q}', q).replace('{sj}', h.sj || q); if (l.wrap) u = l.wrap.replace('{url}', encodeURIComponent(u)); return u; };
+const outUrl = (l, h) => { const q = encodeURIComponent(`${h.name} ${h.city}`); let u = l.url.replace('{q}', q).replace('{sj}', h.sj || q); const s = STAY(); if (s && DATED[l.id]) u += DATED[l.id](s, s.in.split('-')); if (l.wrap) u = l.wrap.replace('{url}', encodeURIComponent(u)); return u; };
 const isPR = l => !!(l.wrap || l.pr);
 window.trackOut = (pid, hid) => { const c = LS.get('clicks') || {}; c[pid] = (c[pid] || 0) + 1; LS.set('clicks', c); window.gtag?.('event', 'affiliate_click', { partner: pid, hotel_id: hid }); };
 const outBtn = (l, h) => `<a class="ota" style="--b:${l.color || '#495057'}" target="_blank" rel="noopener sponsored nofollow" href="${esc(outUrl(l, h))}" onclick="event.stopPropagation();trackOut('${l.id}','${h.id}')"><span><b>${esc(l.name)}</b><small>${esc(l.note || '空室・料金を見る')}</small></span>${isPR(l) ? '<i>PR</i>' : ''}${I('ext', 16)}</a>`;
@@ -110,12 +110,29 @@ const nameSim = (a, b) => { // 2文字ずつの一致率（0〜1）
 };
 const yen = n => `${Number(n || 0).toLocaleString('ja-JP')}円`;
 const rkCache = new Map();
-const rakutenBox = h => !rkOn() ? '' : `<div class="rk" id="rk"><h3>${T('calendar-search')} 楽天トラベルで空室を調べる</h3>
-  <form class="rkform" onsubmit="event.preventDefault();rkSearch('${h.id}')">
-    <label>チェックイン<input type="date" id="rkin" value="${addDay(ymd(new Date()), 1)}" min="${ymd(new Date())}" required></label>
-    <label>泊数<select id="rkn">${[1, 2, 3, 4, 5].map(n => `<option value="${n}">${n}泊</option>`).join('')}</select></label>
-    <label>大人<select id="rka">${[1, 2, 3, 4, 5, 6].map(n => `<option value="${n}" ${n === 2 ? 'selected' : ''}>${n}名</option>`).join('')}</select></label>
-    <button class="btn">空室・料金を検索</button></form><div id="rkres"></div></div>`;
+// 日程（チェックイン・泊数・大人）。決めると予約ボタンがその日程の検索結果へ直接飛ぶ
+const STAY = () => { const s = LS.get('stayq'); return s && s.in >= ymd(new Date()) ? s : null; };
+const DATED = { // 予約サイトごとの日程パラメータ
+  jalan: (s, d) => `&stayYear=${d[0]}&stayMonth=${+d[1]}&stayDay=${+d[2]}&stayCount=${s.n}&roomCount=1&adultNum=${s.ad}`,
+  booking: s => `&checkin=${s.in}&checkout=${addDay(s.in, s.n)}&group_adults=${s.ad}&no_rooms=1&group_children=0`,
+};
+const stayBox = h => { const s = STAY() || {}, v = s.in || addDay(ymd(new Date()), 1);
+  return `<div class="rk" id="rk"><h3>${T('calendar-event')} 日程を決めて空室を探す</h3>
+  <form class="rkform" onsubmit="event.preventDefault();${rkOn() ? `rkSearch('${h.id}')` : ''}" onchange="setStay('${h.id}')">
+    <label>チェックイン<input type="date" id="rkin" value="${v}" min="${ymd(new Date())}" required></label>
+    <label>泊数<select id="rkn">${[1, 2, 3, 4, 5].map(n => `<option value="${n}" ${n === (s.n || 1) ? 'selected' : ''}>${n}泊</option>`).join('')}</select></label>
+    <label>大人<select id="rka">${[1, 2, 3, 4, 5, 6].map(n => `<option value="${n}" ${n === (s.ad || 2) ? 'selected' : ''}>${n}名</option>`).join('')}</select></label>
+    ${rkOn() ? '<button class="btn">楽天トラベルの空室・料金を表示</button>' : ''}</form>
+  <p class="rkhint" id="rkhint">${stayHint(s.in ? s : null)}</p><div id="rkres"></div></div>`; };
+const stayHint = s => s ? `${T('circle-check')} ${s.in.replace(/-/g, '/')}〜${s.n}泊・大人${s.ad}名で、下の予約ボタンがこの日程の空室検索に直接つながります <button type="button" class="linkbtn" onclick="clearStay()">日程をクリア</button>` : '日程を選ぶと、下の予約ボタンがその日程の空室検索に直接つながります';
+window.setStay = id => {
+  const s = { in: document.getElementById('rkin').value, n: +document.getElementById('rkn').value, ad: +document.getElementById('rka').value };
+  if (!s.in) return; LS.set('stayq', s); ev('stay_dates', { nights: s.n, adults: s.ad });
+  const h = DB.hotels.find(x => x.id === id), o = document.querySelector('#cmp .otas');
+  if (h && o) o.outerHTML = otaBox(h).replace(/<p class="prnote">.*$/, '');
+  document.getElementById('rkhint').innerHTML = stayHint(s);
+};
+window.clearStay = () => { LS.set('stayq', null); render(); };
 const rkHotel = x => { // formatVersion=2 の1宿分（配列）を扱いやすい形に
   const arr = Array.isArray(x) ? x : [x], b = arr.find(o => o.hotelBasicInfo)?.hotelBasicInfo || {};
   const rooms = arr.flatMap(o => o.roomInfo ? [o.roomInfo] : []).map(r => {
@@ -332,7 +349,7 @@ const V = {
         <li><small>距離の目安（直線）</small>${SPOTS.map(([n, la, ln]) => `${n}から約${km([la, ln], [h.lat, h.lng])}km`).join('・')}</li></ul>
       <div id="map" class="mini"></div></div></div>
       <aside class="cta" id="cmp"><h2>${T('currency-yen')} 空室・料金をまとめて比較</h2><p class="muted">同じ宿でも、サイトによって料金やポイントが違うことがあります。</p>
-        ${rakutenBox(h)}${otaBox(h)}${h.website ? `<a class="btn sub" target="_blank" rel="noopener" href="${esc(h.website)}">${I('ext', 18)}公式サイトで見る</a>` : ''}
+        ${stayBox(h)}${otaBox(h)}${h.website ? `<a class="btn sub" target="_blank" rel="noopener" href="${esc(h.website)}">${I('ext', 18)}公式サイトで見る</a>` : ''}
         <div class="grow"><button class="btn sub" onclick="toggleFav('${h.id}')">${favs().includes(h.id) ? `${T('heart')} しおり済み` : `${T('heart')} しおりに入れる`}</button><button class="btn sub ${stays().includes(h.id) ? 'on' : ''}" onclick="toggleStay('${h.id}')">${stays().includes(h.id) ? `${T('circle-check')} 泊まった` : `${T('flag')} 泊まった！`}</button></div>
         <a class="btn sub" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${h.lat},${h.lng}">${I('map', 18)}Googleマップで場所を見る</a></aside></div>
       ${near.length ? `<section><h2>${esc(h.city)}のほかの宿</h2><div class="cgrid">${near.map(card).join('')}</div></section>` : ''}${CREDIT()}<div class="stickycta"><div><b>${esc(h.name)}</b><small>空室・料金を予約サイトで比較</small></div><button class="btn" onclick="document.getElementById('cmp').scrollIntoView({behavior:'smooth'})">料金を見る</button></div>`, a: () => mkMap([h, ...near], h) };
