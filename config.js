@@ -10,6 +10,13 @@ window.PARTNERS = [
   { id: 'google', name: 'Googleで料金比較', color: '#1a73e8', url: 'https://www.google.com/travel/search?q={q}', note: '複数サイトの料金を一覧' },
 ];
 
+// ===== 楽天トラベル 空室・料金検索（楽天ウェブサービス） =====
+// https://webservice.rakuten.co.jp/ でアプリIDを発行し、アプリID（UUID形式）とアクセスキー（pk_〜）を入れると
+// 宿の詳細ページに「楽天トラベルの空室・料金」欄が出ます。空のままなら表示されません。
+// アクセスキーはブラウザで使う公開キーです。発行画面の「許可するWebサイト」に https://taisei866.github.io を登録してください。
+// affiliateId : 楽天アフィリエイトID（任意）。入れると予約リンクがアフィリエイトになり「PR」表示が付きます
+window.RAKUTEN = { appId: '', accessKey: '', affiliateId: '' };
+
 // Googleアナリティクス4の測定ID（例: 'G-XXXXXXX'）。ページ閲覧に加え、次のイベントを集計できます
 //   affiliate_click（予約ボタン：partner別）/ gacha_spin / shindan_result（type別）/ fav_add / stay_add / share_x / share_shiori
 window.GA_ID = 'G-5MH8LTWPGF';

@@ -18,7 +18,7 @@ const n = v => Number(v || 0).toLocaleString('ja-JP');
 const diff = (a, b) => { const d = a - b; return d === 0 ? '±0' : (d > 0 ? `+${d}` : `${d}`); };
 
 const EVENTS = { affiliate_click: '予約ボタン', gacha_spin: 'ガチャ', shindan_result: '診断', fav_add: 'しおり追加', stay_add: '泊まった登録', share_x: 'Xシェア', share_shiori: 'しおり共有' };
-const PARTNERS = { jalan: 'じゃらん', booking: 'Booking.com', google: 'Google' };
+const PARTNERS = { jalan: 'じゃらん', booking: 'Booking.com', google: 'Google', rakuten: '楽天トラベル' };
 const CHANNELS = { 'Organic Search': '検索', Direct: '直接', 'Organic Social': 'SNS', Referral: '他サイト', 'Paid Search': '広告', Unassigned: '不明' };
 
 (async () => {

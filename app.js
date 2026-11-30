@@ -96,6 +96,66 @@ const isPR = l => !!(l.wrap || l.pr);
 window.trackOut = (pid, hid) => { const c = LS.get('clicks') || {}; c[pid] = (c[pid] || 0) + 1; LS.set('clicks', c); window.gtag?.('event', 'affiliate_click', { partner: pid, hotel_id: hid }); };
 const outBtn = (l, h) => `<a class="ota" style="--b:${l.color || '#495057'}" target="_blank" rel="noopener sponsored nofollow" href="${esc(outUrl(l, h))}" onclick="event.stopPropagation();trackOut('${l.id}','${h.id}')"><span><b>${esc(l.name)}</b><small>${esc(l.note || '空室・料金を見る')}</small></span>${isPR(l) ? '<i>PR</i>' : ''}${I('ext', 16)}</a>`;
 const otaBox = h => `<div class="otas">${PARTNERS.map(l => outBtn(l, h)).join('')}</div>${PARTNERS.some(isPR) ? '<p class="prnote">※「PR」表示のリンクは広告（アフィリエイト）です。予約・料金は各サイトでご確認ください。</p>' : ''}`;
+// ===== 楽天トラベル 空室・料金（ブラウザから楽天ウェブサービスを直接呼ぶ） =====
+const RK = window.RAKUTEN || {};
+const rkOn = () => !!(RK.appId && RK.accessKey);
+const ymd = d => new Date(d.getTime() + 9 * 3600e3).toISOString().slice(0, 10);
+const addDay = (s, n) => ymd(new Date(new Date(s + 'T00:00:00+09:00').getTime() + n * 86400e3));
+const normName = s => String(s || '').normalize('NFKC').toLowerCase().replace(/[\s・･\-‐ー（）()「」『』【】〈〉]/g, '').replace(/^(ホテル|hotel|旅館|民宿|ゲストハウス)/, '');
+const nameSim = (a, b) => { // 2文字ずつの一致率（0〜1）
+  const A = normName(a), B = normName(b); if (!A || !B) return 0; if (A.includes(B) || B.includes(A)) return 1;
+  const g = s => { const m = new Map(); for (let i = 0; i < s.length - 1; i++) { const k = s.slice(i, i + 2); m.set(k, (m.get(k) || 0) + 1); } return m; };
+  const ga = g(A), gb = g(B); let hit = 0; for (const [k, v] of ga) hit += Math.min(v, gb.get(k) || 0);
+  return (2 * hit) / Math.max(1, A.length - 1 + B.length - 1);
+};
+const yen = n => `${Number(n || 0).toLocaleString('ja-JP')}円`;
+const rkCache = new Map();
+const rakutenBox = h => !rkOn() ? '' : `<div class="rk" id="rk"><h3>${T('calendar-search')} 楽天トラベルで空室を調べる</h3>
+  <form class="rkform" onsubmit="event.preventDefault();rkSearch('${h.id}')">
+    <label>チェックイン<input type="date" id="rkin" value="${addDay(ymd(new Date()), 1)}" min="${ymd(new Date())}" required></label>
+    <label>泊数<select id="rkn">${[1, 2, 3, 4, 5].map(n => `<option value="${n}">${n}泊</option>`).join('')}</select></label>
+    <label>大人<select id="rka">${[1, 2, 3, 4, 5, 6].map(n => `<option value="${n}" ${n === 2 ? 'selected' : ''}>${n}名</option>`).join('')}</select></label>
+    <button class="btn">空室・料金を検索</button></form><div id="rkres"></div></div>`;
+const rkHotel = x => { // formatVersion=2 の1宿分（配列）を扱いやすい形に
+  const arr = Array.isArray(x) ? x : [x], b = arr.find(o => o.hotelBasicInfo)?.hotelBasicInfo || {};
+  const rooms = arr.flatMap(o => o.roomInfo ? [o.roomInfo] : []).map(r => {
+    const rb = r.find?.(o => o.roomBasicInfo)?.roomBasicInfo || r.roomBasicInfo || {}, dc = r.find?.(o => o.dailyCharge)?.dailyCharge || r.dailyCharge || {};
+    return { plan: rb.planName, room: rb.roomName, url: rb.reserveUrl, meal: [rb.withBreakfastFlag && '朝食', rb.withDinnerFlag && '夕食'].filter(Boolean).join('・') || '食事なし', total: dc.total || dc.rakutenCharge };
+  }).filter(r => r.total).sort((a, c) => a.total - c.total);
+  return { b, rooms };
+};
+const rkPlans = (x, n) => `<ul class="rkplans">${x.rooms.slice(0, n).map(r => `<li><a target="_blank" rel="noopener sponsored nofollow" href="${esc(r.url || x.b.planListUrl || x.b.hotelInformationUrl)}" onclick="trackOut('rakuten','${esc(x.b.hotelNo)}')"><span><b>${yen(r.total)}</b><small>${esc(r.room || '')}｜${esc(r.meal)}</small><em>${esc(r.plan || '')}</em></span>${I('ext', 14)}</a></li>`).join('')}</ul>`;
+window.rkSearch = async id => {
+  const h = DB.hotels.find(x => x.id === id), box = document.getElementById('rkres'); if (!h || !box) return;
+  const ci = document.getElementById('rkin').value, n = +document.getElementById('rkn').value, ad = +document.getElementById('rka').value, co = addDay(ci, n);
+  const p = new URLSearchParams({ applicationId: RK.appId, accessKey: RK.accessKey, format: 'json', formatVersion: '2', checkinDate: ci, checkoutDate: co, adultNum: ad,
+    latitude: h.lat, longitude: h.lng, datumType: '1', searchRadius: '1', hits: '30', sort: 'standard' });
+  if (RK.affiliateId) p.set('affiliateId', RK.affiliateId);
+  const pr = RK.affiliateId ? '<p class="prnote">※楽天トラベルへのリンクは広告（アフィリエイト）です。</p>' : '';
+  box.innerHTML = `<p class="muted">${T('loader-2', 'spin')} 楽天トラベルに問い合わせ中…</p>`;
+  ev('rakuten_search', { hotel_id: id, nights: n, adults: ad });
+  const key = p.toString();
+  try {
+    let j = rkCache.get(key);
+    if (!j) {
+      const r = await fetch(`https://openapi.rakuten.co.jp/engine/api/Travel/VacantHotelSearch/20170426?${key}`);
+      j = await r.json().catch(() => ({}));
+      if (!r.ok && j.error !== 'not_found') throw Object.assign(Error(j.error_description || j.error || r.status), { status: r.status });
+      rkCache.set(key, j);
+    }
+    const list = (j.hotels || []).map(rkHotel).map(x => ({ ...x, sim: nameSim(h.name, x.b.hotelName) })).sort((a, b) => b.sim - a.sim);
+    const me = list[0]?.sim >= 0.5 ? list[0] : null, others = list.filter(x => x !== me).slice(0, 5);
+    const head = `<p class="muted">${ci.replace(/-/g, '/')}〜${n}泊・大人${ad}名・1室あたりの合計（税込）</p>`;
+    box.innerHTML = head + (me && me.rooms.length
+      ? `<div class="rkme"><b>${T('circle-check')} 空室あり：${esc(me.b.hotelName)}</b>${me.b.reviewAverage ? `<small>楽天の評価 ${esc(me.b.reviewAverage)}</small>` : ''}${rkPlans(me, 3)}<a class="rkall" target="_blank" rel="noopener sponsored nofollow" href="${esc(me.b.planListUrl || me.b.hotelInformationUrl)}" onclick="trackOut('rakuten','${esc(me.b.hotelNo)}')">プランをすべて見る ›</a></div>`
+      : `<p class="rknone">${T('info-circle')} この日程では、楽天トラベルでこの宿の空室が見つかりませんでした（満室か、楽天トラベル未掲載の可能性があります）。</p>`)
+      + (others.length ? `<h4>近くで空いている宿（半径1km）</h4><ul class="rkothers">${others.map(x => `<li><a target="_blank" rel="noopener sponsored nofollow" href="${esc(x.b.planListUrl || x.b.hotelInformationUrl)}" onclick="trackOut('rakuten','${esc(x.b.hotelNo)}')"><span><b>${esc(x.b.hotelName)}</b><small>${x.rooms[0] ? `${yen(x.rooms[0].total)}〜` : ''}${x.b.reviewAverage ? `｜評価 ${esc(x.b.reviewAverage)}` : ''}</small></span>${I('ext', 14)}</a></li>`).join('')}</ul>` : '')
+      + pr + '<p class="rkcredit"><a href="https://webservice.rakuten.co.jp/" target="_blank" rel="noopener">Supported by Rakuten Developers</a></p>';
+  } catch (e) {
+    box.innerHTML = `<p class="rknone">${T('alert-triangle')} ${e.status === 429 ? '検索が混み合っています。少し待ってからもう一度お試しください。' : '楽天トラベルの情報を取得できませんでした。時間をおいてお試しください。'}</p>`;
+    console.error('rakuten', e);
+  }
+};
 const PRIMARY = () => PARTNERS.find(p => p.primary) || PARTNERS[0];
 const miniOut = h => { const l = PRIMARY(); return l ? `<a class="miniota" target="_blank" rel="noopener sponsored nofollow" href="${esc(outUrl(l, h))}" onclick="event.stopPropagation();trackOut('${l.id}','${h.id}')">${esc(l.name)}で空室を見る ›${isPR(l) ? '<i>PR</i>' : ''}</a>` : ''; };
 if (window.GA_ID) { const s = document.createElement('script'); s.async = true; s.src = `https://www.googletagmanager.com/gtag/js?id=${window.GA_ID}`; document.head.append(s); window.dataLayer = window.dataLayer || []; window.gtag = function () { dataLayer.push(arguments); }; gtag('js', new Date()); gtag('config', window.GA_ID, { send_page_view: false }); }
@@ -272,7 +332,7 @@ const V = {
         <li><small>距離の目安（直線）</small>${SPOTS.map(([n, la, ln]) => `${n}から約${km([la, ln], [h.lat, h.lng])}km`).join('・')}</li></ul>
       <div id="map" class="mini"></div></div></div>
       <aside class="cta" id="cmp"><h2>${T('currency-yen')} 空室・料金をまとめて比較</h2><p class="muted">同じ宿でも、サイトによって料金やポイントが違うことがあります。</p>
-        ${otaBox(h)}${h.website ? `<a class="btn sub" target="_blank" rel="noopener" href="${esc(h.website)}">${I('ext', 18)}公式サイトで見る</a>` : ''}
+        ${rakutenBox(h)}${otaBox(h)}${h.website ? `<a class="btn sub" target="_blank" rel="noopener" href="${esc(h.website)}">${I('ext', 18)}公式サイトで見る</a>` : ''}
         <div class="grow"><button class="btn sub" onclick="toggleFav('${h.id}')">${favs().includes(h.id) ? `${T('heart')} しおり済み` : `${T('heart')} しおりに入れる`}</button><button class="btn sub ${stays().includes(h.id) ? 'on' : ''}" onclick="toggleStay('${h.id}')">${stays().includes(h.id) ? `${T('circle-check')} 泊まった` : `${T('flag')} 泊まった！`}</button></div>
         <a class="btn sub" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${h.lat},${h.lng}">${I('map', 18)}Googleマップで場所を見る</a></aside></div>
       ${near.length ? `<section><h2>${esc(h.city)}のほかの宿</h2><div class="cgrid">${near.map(card).join('')}</div></section>` : ''}${CREDIT()}<div class="stickycta"><div><b>${esc(h.name)}</b><small>空室・料金を予約サイトで比較</small></div><button class="btn" onclick="document.getElementById('cmp').scrollIntoView({behavior:'smooth'})">料金を見る</button></div>`, a: () => mkMap([h, ...near], h) };

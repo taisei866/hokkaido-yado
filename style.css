@@ -327,3 +327,23 @@ nav.bottom a.on,.tlinks a.on{color:var(--acc)}.tlinks a.on{background:#FFE8CC}
 .tag .ti{margin-right:2px}
 .gbtn .ti,.btn .ti{margin-right:2px}
 .doc{line-height:1.8;font-size:14px;max-width:760px}.doc h2{font-size:16px;margin:22px 0 4px}
+
+/* ===== 楽天トラベル 空室検索 ===== */
+.rk{border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0;background:#fff}
+.rk h3{font-size:15px;margin:0 0 8px;display:flex;align-items:center;gap:6px;color:#bf0000}
+.rkform{display:grid;grid-template-columns:1.6fr 1fr 1fr;gap:8px;align-items:end}
+.rkform label{display:flex;flex-direction:column;font-size:11px;color:var(--sub);gap:3px}
+.rkform input,.rkform select{font:inherit;font-size:14px;padding:8px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);min-width:0}
+.rkform .btn{grid-column:1/-1;background:#bf0000}
+#rkres{margin-top:10px}#rkres .muted{font-size:12px;margin:0 0 6px}
+.rkme{border-radius:10px;background:#fff5f5;padding:10px}.rkme>b{display:flex;gap:6px;align-items:center;font-size:14px}.rkme>small{color:var(--sub);font-size:11px}
+.rkplans,.rkothers{list-style:none;padding:0;margin:8px 0;display:flex;flex-direction:column;gap:6px}
+.rkplans a,.rkothers a{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);text-decoration:none}
+.rkplans span,.rkothers span{flex:1;display:flex;flex-direction:column;min-width:0}
+.rkplans b{color:#bf0000;font-size:16px}.rkplans small,.rkothers small{font-size:11px;color:var(--sub)}
+.rkplans em{font-style:normal;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rkall{font-size:13px;font-weight:700;color:#bf0000}
+.rk h4{font-size:13px;margin:12px 0 0}
+.rknone{font-size:13px;background:var(--bg);border-radius:8px;padding:10px;margin:0}
+.rkcredit{font-size:10px;text-align:right;margin:6px 0 0}.rkcredit a{color:var(--sub)}
+.spin{display:inline-block;animation:rkspin 1s linear infinite}@keyframes rkspin{to{transform:rotate(360deg)}}
